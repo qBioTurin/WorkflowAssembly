@@ -8,15 +8,19 @@ PostgreSQL, S3, or the web application.
 
 - Python 3.11
 - Node.js (the workflow contains CWL JavaScript expressions)
-- StreamFlow `0.2.0rc3`
+- StreamFlow
 - access to a Slurm cluster configured in a StreamFlow YAML file
 
 ```bash
 python3.11 -m venv .venv
 . .venv/bin/activate
-pip install streamflow==0.2.0rc3
+pip install streamflow
 node --version
 ```
+
+To update StreamFlow in an existing virtual environment, activate it and run
+`python -m pip install --upgrade streamflow`. Check the installed release with
+`streamflow version`.
 
 Copy `streamflow.yml`, adapt its SSH, Slurm, work-directory, and service
 settings to the target infrastructure, and keep it outside version control if
