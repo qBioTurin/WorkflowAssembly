@@ -9,6 +9,11 @@ requirements:
   ScatterFeatureRequirement: {}
 
 inputs:
+  stop_after:
+    type:
+      type: enum
+      symbols: [full, best-result]
+    default: full
   fastq_directory: Directory
   genome_size: string?
   threads: int
@@ -32,10 +37,10 @@ inputs:
   taxon: int
   db_bakta: Directory?
 
-outputs: 
-#   medaka_canu_out:
-#     type: File[]
-#     outputSource: assembly_evaluation/medaka_canu_out
+outputs:
+  best_fasta:
+    type: File[]
+    outputSource: assembly_evaluation/best_fasta
   medaka_flye_out:
     type: File[]
     outputSource: assembly_evaluation/medaka_flye_out
@@ -53,19 +58,29 @@ outputs:
         items: File
     outputSource: assembly_evaluation/busco_json
   bakta_dir:
-    type: ["Directory[]", "null"]
+    type:
+      type: array
+      items: ["null", Directory]
     outputSource: assembly_evaluation/bakta_dir
   evaluation-prediction:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/evaluation-prediction
   braker_gtf:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/braker_gtf
   proteins:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/proteins
   interpro_result:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/interpro_result
   quickmerge_out:
     type:
@@ -75,46 +90,71 @@ outputs:
         items: File
     outputSource: assembly_evaluation/quickmerge_out
   braker_codingseq:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/braker_codingseq
   enrichment:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/enrichment
   summary:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/summary
   report:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/report
   reactome:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/reactome
   RM_consensi:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/RM_consensi
   TPSI_consensi:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/TPSI_consensi
   EDTA_consensi:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/EDTA_consensi
   masked_outputs:
-    type: ["Directory[]", "null"]
+    type:
+      type: array
+      items: ["null", Directory]
     outputSource: assembly_evaluation/masked_outputs
   antismash_dir:
-    type: Directory[]
+    type:
+      type: array
+      items: ["null", Directory]
     outputSource: assembly_evaluation/antismash_dir
   amrfinder_tsv:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/amrfinder_tsv
   amrfinder_faa:
-    type: ["File[]", "null"]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/amrfinder_faa
 
 steps:
   validate-references:
     run: cwl/validateReferences.cwl
     in:
+      stop_after: stop_after
       domain: domain
       prot_seq: prot_seq
       db_bakta: db_bakta
@@ -128,6 +168,7 @@ steps:
     run: cwl/assembly_evaluation_geneprediction.cwl
     scatter: [fastq]
     in:
+      stop_after: stop_after
       fastq: zerothstep/reads
       genome_size: genome_size
       threads: threads
@@ -141,4 +182,3 @@ steps:
       db_bakta: db_bakta
       _references_validated: validate-references/validated
     out: [medaka_flye_out, medaka_wtdbg2_out, medaka_hifiasm_out, busco_json, best_fasta, bakta_dir, evaluation-prediction, braker_gtf, proteins, interpro_result, quickmerge_out, braker_codingseq, enrichment, summary, report, reactome, RM_consensi, TPSI_consensi, EDTA_consensi, masked_outputs, antismash_dir, amrfinder_tsv, amrfinder_faa]
-    # out: [medaka_canu_out, medaka_flye_out, medaka_wtdbg2_out, medaka_hifiasm_out, busco_json, best_fasta, bakta_dir, evaluation-prediction, braker_gtf, proteins, interpro_result, quickmerge_out, braker_codingseq, enrichment, summary, report, reactome, RM_consensi, TPSI_consensi, EDTA_consensi, masked_outputs, antismash_dir, amrfinder_tsv, amrfinder_faa]

@@ -56,13 +56,22 @@ def parser() -> argparse.ArgumentParser:
     )
     result.add_argument("--lineage", required=True)
     result.add_argument("--taxon", required=True, type=int)
+    result.add_argument(
+        "--stop-after",
+        choices=("full", "best-result"),
+        default="full",
+        help="Run the full workflow, or stop after assembly selection (no annotation)",
+    )
     result.add_argument("--genome-size")
     result.add_argument("--threads", type=int, default=36)
-    result.add_argument("--min-coverage", type=int, default=8)
-    result.add_argument("--kingdom", default="Bacteria")
-    result.add_argument("--bakta-db", help="Bakta DB path; required only for prokaryotic runs")
     result.add_argument(
-        "--protein-fasta", help="Protein FASTA path; required only for eukaryotic runs"
+        "--min-coverage", type=int, default=8,
+        help="Legacy compatibility option; unused by the current assemblers",
+    )
+    result.add_argument("--kingdom", default="Bacteria")
+    result.add_argument("--bakta-db", help="Bakta DB path; required for full prokaryotic runs")
+    result.add_argument(
+        "--protein-fasta", help="Protein FASTA path; required for full eukaryotic runs"
     )
     result.add_argument(
         "--reference-mode",
@@ -123,6 +132,11 @@ def validate_args(args: argparse.Namespace) -> None:
         )
 
     args.fastq_directory = local_directory(args.fastq_directory, "FASTQ directory")
+
+    if args.stop_after == "best-result":
+        if args.bakta_db or args.protein_fasta:
+            fail("--bakta-db and --protein-fasta are not used with --stop-after best-result")
+        return
 
     if args.domain == "prokaryotic":
         if not args.bakta_db:
@@ -286,17 +300,18 @@ def prepare_workspace(args: argparse.Namespace, repo: Path) -> Path:
         "kingdom": args.kingdom,
         "domain": args.domain,
         "taxon": args.taxon,
+        "stop_after": args.stop_after,
     }
     if args.genome_size:
         config["genome_size"] = args.genome_size
 
-    if args.domain == "prokaryotic":
+    if args.stop_after == "full" and args.domain == "prokaryotic":
         config["db_bakta"] = (
             args.bakta_db
             if args.reference_mode == "hpc-shared"
             else {"class": "Directory", "path": args.bakta_db}
         )
-    else:
+    elif args.stop_after == "full":
         config["prot_seq"] = (
             args.protein_fasta
             if args.reference_mode == "hpc-shared"
@@ -309,6 +324,7 @@ def prepare_workspace(args: argparse.Namespace, repo: Path) -> Path:
         json.dumps(
             {
                 "domain": args.domain,
+                "stopAfter": args.stop_after,
                 "referenceMode": args.reference_mode,
                 "adwLaunch": args.adw_launch,
                 "slurmPartition": args.slurm_partition,

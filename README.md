@@ -30,12 +30,39 @@ it contains site-specific information.
 
 `bin/assembly-run` validates the selected branch, creates an isolated run
 workspace, writes `config.yml`, and starts StreamFlow. It includes only the
-reference used by the selected domain:
+reference used by the selected domain in a full run (the default):
 
 | Domain | Required reference | Not used |
 | --- | --- | --- |
 | `prokaryotic` | Bakta database | protein FASTA |
 | `eukaryotic` | one protein FASTA | Bakta database |
+
+### Stop after assembly selection
+
+Use `--stop-after best-result` to run assembly, polishing, QuickMerge, BUSCO,
+and the existing best-assembly selection, then finish before annotation.
+No Bakta database or protein reference is required; omit `--bakta-db` and
+`--protein-fasta` in this mode.
+
+```bash
+bin/assembly-run \
+  --stop-after best-result \
+  --domain prokaryotic \
+  --fastq-directory /data/reads/klebsiella \
+  --seq-technology nanopore \
+  --lineage enterobacterales \
+  --taxon 570 \
+  --streamflow-config /etc/workflow-assembly/streamflow.yml \
+  --output ./results/klebsiella-assemblies
+```
+
+The final output directory contains the selected `best_fasta` for each input,
+all three polished assemblies (Flye, wtdbg2, hifiasm), all QuickMerge candidates,
+and their BUSCO JSON files. These remain available for later comparison.
+The selection uses the existing `best-result` criteria; it does not replace
+manual assessment. Annotation outputs are arrays of `null` entries, one per
+input, because those steps are skipped. `--stop-after full` runs annotation
+as well and is the default.
 
 ### Local reference transferred by StreamFlow
 
@@ -107,6 +134,10 @@ types. `db_bakta` and `prot_seq` are optional at the top level, and the
 assembly job starts. Consequently, a direct prokaryotic settings file should
 omit `prot_seq`, while an eukaryotic one should omit `db_bakta`.
 
+To stop at assembly selection when running CWL directly, add
+`stop_after: best-result` to the settings file and omit both annotation
+references. Omitting `stop_after` preserves the full workflow.
+
 The checked-in `config.yml`, `streamflow.yml`, and `runStreamflow.sh` remain a
 minimal direct-run example:
 
@@ -120,7 +151,8 @@ bash runStreamflow.sh
 - `fastq_directory`: directory containing FASTQ files
 - `seq_technology`: `nanopore`, `pacbio`, or `pacbio-hifi`
 - `threads`: number of threads
-- `min_coverage`: minimum coverage used by Canu
+- `min_coverage`: legacy compatibility input, unused by the current assemblers
+- `stop_after`: `full` (default) or `best-result`
 - `lineage`: BUSCO lineage
 - `kingdom`: kingdom used by the prokaryotic annotation branch
 - `domain`: `prokaryotic` or `eukaryotic`
@@ -132,6 +164,7 @@ bash runStreamflow.sh
 
 - polished assemblies from the configured assemblers
 - QuickMerge assemblies and BUSCO evaluations
+- selected `best_fasta` for each input, in both execution modes
 - Bakta outputs for prokaryotic runs
 - BRAKER and transposon-analysis outputs for eukaryotic runs
 - InterPro, enrichment, summary, report, and Reactome outputs

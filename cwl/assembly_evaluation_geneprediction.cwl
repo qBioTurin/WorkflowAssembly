@@ -10,6 +10,11 @@ requirements:
   StepInputExpressionRequirement: {}
 
 inputs:
+  stop_after:
+    type:
+      type: enum
+      symbols: [full, best-result]
+    default: full
   _references_validated: boolean
   fastq: File
   genome_size: string?
@@ -32,10 +37,7 @@ inputs:
   taxon: int
   db_bakta: Directory?
 
-outputs: 
-#   medaka_canu_out:
-#     type: File
-#     outputSource: assembly/medaka_canu_out
+outputs:
   medaka_flye_out:
     type: File
     outputSource: assembly/medaka_flye_out
@@ -55,16 +57,16 @@ outputs:
     type:  ["null", "Directory"]
     outputSource: geneprediction/bakta_dir
   evaluation-prediction:
-    type:  File
+    type: File?
     outputSource: evaluation-prediction/busco_json
   braker_gtf:
     type:  ["null", "File"]
     outputSource: geneprediction/braker_gtf
   proteins:
-    type:  File
+    type: File?
     outputSource: geneprediction/proteins
   interpro_result:
-    type: File
+    type: File?
     outputSource: interpro/annotated_protein
   quickmerge_out:
     type: File[]
@@ -73,16 +75,16 @@ outputs:
     type:  ["null", "File"]
     outputSource: geneprediction/braker_codingseq
   enrichment:
-    type: File
+    type: File?
     outputSource: go_enrich/enrichment
   summary:
-    type: File
+    type: File?
     outputSource: postprocessing/summary
   report:
-    type: File
+    type: File?
     outputSource: postprocessing/report
   reactome:
-    type: File
+    type: File?
     outputSource: postprocessing/reactome
   RM_consensi:
     type: File?
@@ -97,7 +99,7 @@ outputs:
     type: Directory?
     outputSource: geneprediction/masked_outputs
   antismash_dir:
-    type: Directory
+    type: Directory?
     outputSource: geneprediction/antismash_dir
   amrfinder_tsv:
     type: File?
@@ -132,7 +134,6 @@ steps:
       min_coverage: min_coverage
       seq_technology: seq_technology
     out: [medaka_flye_out, medaka_wtdbg2_out, medaka_hifiasm_out, quickmerge_out]
-    # out: [medaka_canu_out, medaka_flye_out, medaka_wtdbg2_out, medaka_hifiasm_out, quickmerge_out]
   evaluation:
     run: evaluation.cwl
     scatter: [fasta]
@@ -141,7 +142,6 @@ steps:
         linkMerge: merge_flattened
         source: 
           - assembly/quickmerge_out
-        #   - assembly/medaka_canu_out
           - assembly/medaka_flye_out
           - assembly/medaka_wtdbg2_out
           - assembly/medaka_hifiasm_out
@@ -161,14 +161,15 @@ steps:
         linkMerge: merge_flattened
         source: 
           - assembly/quickmerge_out
-        #   - assembly/medaka_canu_out
           - assembly/medaka_flye_out
           - assembly/medaka_wtdbg2_out
           - assembly/medaka_hifiasm_out
     out: [best_fasta]
   geneprediction:
     run: geneprediction.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       fasta: best-result/best_fasta
       kingdom: kingdom
       threads: threads
@@ -178,7 +179,9 @@ steps:
     out: [bakta_dir, braker_gtf, proteins, braker_codingseq, RM_consensi, TPSI_consensi, EDTA_consensi, masked_outputs, antismash_dir, amrfinder_tsv, amrfinder_faa]
   evaluation-prediction:
     run: evaluation.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       fasta: geneprediction/proteins
       threads: threads
       mode: 
@@ -187,25 +190,33 @@ steps:
     out: [busco_json]
   clean-proteins:
     run: geneprediction/clean_protein_file.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       input_file: geneprediction/proteins
     out: [cleaned_file]
   interpro:
     run: geneprediction/interpro.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       proteins: clean-proteins/cleaned_file
       threads: threads
     out: [annotated_protein]
   go_enrich:
     run: geneprediction/go_enrich.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       interpro: interpro/annotated_protein
       aminoacid: clean-proteins/cleaned_file
       taxon: taxon
     out: [enrichment]
   postprocessing:
     run: geneprediction/postprocessing.cwl
+    when: $(inputs._stop_after === "full")
     in:
+      _stop_after: stop_after
       interpro: interpro/annotated_protein
       aminoacid: clean-proteins/cleaned_file
     out: [summary, report, reactome]

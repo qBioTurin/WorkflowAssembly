@@ -6,6 +6,9 @@ requirements:
   InlineJavascriptRequirement: {}
 
 inputs:
+  stop_after:
+    type: Any
+    default: full
   domain:
     type: Any
   prot_seq:
@@ -19,6 +22,9 @@ outputs:
 
 expression: |
   ${
+    if (inputs.stop_after === "best-result") {
+      return {validated: true};
+    }
     if (inputs.domain === "prokaryotic" && inputs.db_bakta === null) {
       throw new Error("A prokaryotic run requires db_bakta; prot_seq is not used.");
     }

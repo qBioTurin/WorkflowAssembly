@@ -148,8 +148,6 @@ deployments:
     config:
       maxConcurrentJobs: 40
       services:
-        canu:
-          file: sbatch/canu.sh
         flye:
           file: sbatch/flye.sh
         wtdbg2:

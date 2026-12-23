@@ -35,9 +35,7 @@ outputs:
           
           var assemblyTech = "";
           
-          if (hybrid_name.includes("canu")) {
-              assemblyTech = "canu";
-          } else if (hybrid_name.includes("flye")) {
+          if (hybrid_name.includes("flye")) {
               assemblyTech = "flye";
           } else if (hybrid_name.includes("wtdbg2")) {
               assemblyTech = "wtdbg2";
@@ -45,9 +43,7 @@ outputs:
               assemblyTech = "hifiasm";
           }
 
-          if (self_fasta_name.includes("canu")) {
-              assemblyTech += "_canu";
-          } else if (self_fasta_name.includes("flye")) {
+          if (self_fasta_name.includes("flye")) {
               assemblyTech += "_flye";
           } else if (self_fasta_name.includes("wtdbg2")) {
               assemblyTech += "_wtdbg2";

@@ -58,6 +58,46 @@ class AssemblyRunTest(unittest.TestCase):
             bakta_sbatch = (root / "workspace" / "sbatch" / "bakta.sh").read_text()
             self.assertIn("/opt/adw/bin/adw run", bakta_sbatch)
             self.assertNotIn("srun /opt/adw/bin/adw", bakta_sbatch)
+            self.assertEqual(config["stop_after"], "full")
+
+    def test_best_result_needs_no_annotation_reference(self) -> None:
+        for domain in ("prokaryotic", "eukaryotic"):
+            for mode in ("transfer", "hpc-shared"):
+                with self.subTest(domain=domain, mode=mode), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    result = self.run_launcher(
+                        *self.base_arguments(root, domain),
+                        "--stop-after", "best-result",
+                        "--reference-mode", mode,
+                    )
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    workspace = root / "workspace"
+                    config = json.loads((workspace / "config.yml").read_text())
+                    self.assertEqual(config["stop_after"], "best-result")
+                    self.assertNotIn("db_bakta", config)
+                    self.assertNotIn("prot_seq", config)
+                    metadata = json.loads((workspace / "run.json").read_text())
+                    self.assertEqual(metadata["stopAfter"], "best-result")
+
+    def test_best_result_rejects_unused_annotation_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result = self.run_launcher(
+                *self.base_arguments(root, "prokaryotic"),
+                "--stop-after", "best-result",
+                "--bakta-db", "/unused/reference",
+            )
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("not used with --stop-after best-result", result.stderr)
+
+    def test_full_workflow_still_requires_annotation_reference(self) -> None:
+        for domain, option in (("prokaryotic", "--bakta-db"), ("eukaryotic", "--protein-fasta")):
+            with self.subTest(domain=domain), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                result = self.run_launcher(*self.base_arguments(root, domain))
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(f"{option} is required", result.stderr)
+                self.assertFalse((root / "workspace").exists())
 
     def test_eukaryotic_shared_contains_only_protein_path(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
