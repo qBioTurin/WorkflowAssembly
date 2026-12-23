@@ -116,6 +116,11 @@ require it. `--slurm-partition` and `--slurm-reservation` rewrite the copied
 service scripts for the run; pass `--slurm-reservation none` on a partition
 without a reservation.
 
+The wtdbg2 Slurm service records the container command's exit status on the
+shared filesystem and returns it to Slurm, including when ADW reports success
+after a tool failure. This applies to both wtdbg2 and wtpoa-cns. A failed
+assembler stops the workflow; it is not silently omitted from the candidates.
+
 Use `--prepare-only` to inspect the generated workspace without starting
 StreamFlow. By default it is created next to the output as
 `.OUTPUT_NAME.workflow-run`; use `--workspace` to choose another location.

@@ -44,6 +44,9 @@ outputs:
     outputBinding:
       glob: $(inputs.prefix).ctg.lay.gz
       outputEval: ${
+        if (self.length !== 1) {
+          throw new Error("wtdbg2 did not produce " + inputs.prefix + ".ctg.lay.gz for " + inputs.fastq.basename + "; check the wtdbg2 job log for a failed command.");
+        }
         var nameParts = inputs.fastq.basename.split(".");
         self[0].basename = nameParts[0] + ".ctg.lay.gz";
         return self; }
