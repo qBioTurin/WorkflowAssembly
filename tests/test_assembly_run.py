@@ -60,35 +60,40 @@ class AssemblyRunTest(unittest.TestCase):
             self.assertNotIn("srun /opt/adw/bin/adw", bakta_sbatch)
             self.assertEqual(config["stop_after"], "full")
 
-    def test_best_result_needs_no_annotation_reference(self) -> None:
+    def test_assembly_modes_need_no_annotation_reference(self) -> None:
+        for stop_after in ("best-result", "quickmerge"):
+            self.check_no_annotation_reference(stop_after)
+
+    def check_no_annotation_reference(self, stop_after: str) -> None:
         for domain in ("prokaryotic", "eukaryotic"):
             for mode in ("transfer", "hpc-shared"):
-                with self.subTest(domain=domain, mode=mode), tempfile.TemporaryDirectory() as temporary:
+                with self.subTest(stop_after=stop_after, domain=domain, mode=mode), tempfile.TemporaryDirectory() as temporary:
                     root = Path(temporary)
                     result = self.run_launcher(
                         *self.base_arguments(root, domain),
-                        "--stop-after", "best-result",
+                        "--stop-after", stop_after,
                         "--reference-mode", mode,
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     workspace = root / "workspace"
                     config = json.loads((workspace / "config.yml").read_text())
-                    self.assertEqual(config["stop_after"], "best-result")
+                    self.assertEqual(config["stop_after"], stop_after)
                     self.assertNotIn("db_bakta", config)
                     self.assertNotIn("prot_seq", config)
                     metadata = json.loads((workspace / "run.json").read_text())
-                    self.assertEqual(metadata["stopAfter"], "best-result")
+                    self.assertEqual(metadata["stopAfter"], stop_after)
 
-    def test_best_result_rejects_unused_annotation_reference(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            result = self.run_launcher(
-                *self.base_arguments(root, "prokaryotic"),
-                "--stop-after", "best-result",
-                "--bakta-db", "/unused/reference",
-            )
-            self.assertEqual(result.returncode, 2)
-            self.assertIn("not used with --stop-after best-result", result.stderr)
+    def test_assembly_modes_reject_unused_annotation_reference(self) -> None:
+        for stop_after in ("best-result", "quickmerge"):
+            with self.subTest(stop_after=stop_after), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                result = self.run_launcher(
+                    *self.base_arguments(root, "prokaryotic"),
+                    "--stop-after", stop_after,
+                    "--bakta-db", "/unused/reference",
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(f"not used with --stop-after {stop_after}", result.stderr)
 
     def test_full_workflow_still_requires_annotation_reference(self) -> None:
         for domain, option in (("prokaryotic", "--bakta-db"), ("eukaryotic", "--protein-fasta")):

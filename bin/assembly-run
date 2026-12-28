@@ -58,9 +58,9 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--taxon", required=True, type=int)
     result.add_argument(
         "--stop-after",
-        choices=("full", "best-result"),
+        choices=("full", "best-result", "quickmerge"),
         default="full",
-        help="Run the full workflow, or stop after assembly selection (no annotation)",
+        help="Run the full workflow, stop after assembly selection, or after QuickMerge (no evaluation)",
     )
     result.add_argument("--genome-size")
     result.add_argument("--threads", type=int, default=36)
@@ -133,9 +133,9 @@ def validate_args(args: argparse.Namespace) -> None:
 
     args.fastq_directory = local_directory(args.fastq_directory, "FASTQ directory")
 
-    if args.stop_after == "best-result":
+    if args.stop_after in ("best-result", "quickmerge"):
         if args.bakta_db or args.protein_fasta:
-            fail("--bakta-db and --protein-fasta are not used with --stop-after best-result")
+            fail(f"--bakta-db and --protein-fasta are not used with --stop-after {args.stop_after}")
         return
 
     if args.domain == "prokaryotic":

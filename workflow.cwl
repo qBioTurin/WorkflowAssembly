@@ -12,7 +12,7 @@ inputs:
   stop_after:
     type:
       type: enum
-      symbols: [full, best-result]
+      symbols: [full, best-result, quickmerge]
     default: full
   fastq_directory: Directory
   genome_size: string?
@@ -39,7 +39,9 @@ inputs:
 
 outputs:
   best_fasta:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: assembly_evaluation/best_fasta
   medaka_flye_out:
     type: File[]
@@ -55,7 +57,7 @@ outputs:
       type: array
       items:
         type: array
-        items: File
+        items: ["null", File]
     outputSource: assembly_evaluation/busco_json
   bakta_dir:
     type:

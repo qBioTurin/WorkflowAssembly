@@ -22,7 +22,7 @@ outputs:
 
 expression: |
   ${
-    if (inputs.stop_after === "best-result") {
+    if (inputs.stop_after === "best-result" || inputs.stop_after === "quickmerge") {
       return {validated: true};
     }
     if (inputs.domain === "prokaryotic" && inputs.db_bakta === null) {

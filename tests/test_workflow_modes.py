@@ -1,7 +1,7 @@
 """Exercise the real CWL graph with small local substitutes for external tools.
 
 Run with cwltool or StreamFlow installed. No containers, cluster or genome
-databases are needed; tools after best-result fail if executed in that mode.
+databases are needed; tools beyond each stop point fail if executed.
 """
 
 import importlib.util
@@ -37,7 +37,7 @@ class WorkflowModesTest(unittest.TestCase):
         }
         if genome_size:
             settings["genome_size"] = "5m"
-        if mode == "best-result":
+        if mode != "full":
             settings["stop_after"] = mode
         # Leave stop_after unset for full runs to verify the default.
         if mode == "full":
@@ -62,8 +62,9 @@ class WorkflowModesTest(unittest.TestCase):
                     {k: v for k, v in value.items() if k in ("type", "default")}
                     if isinstance(value, dict) else value
                 )
-            if name in annotation_steps and mode == "best-result":
-                expression = '${ throw new Error("Annotation must be skipped"); }'
+            if ((name in annotation_steps and mode != "full") or
+                    (name in {"evaluation", "best-result"} and mode == "quickmerge")):
+                expression = '${ throw new Error("Step must be skipped in this mode"); }'
             else:
                 expression = self.expression(name, outputs)
             step["run"] = {
@@ -129,7 +130,7 @@ class WorkflowModesTest(unittest.TestCase):
         for engine in ("cwltool", "streamflow"):
             if importlib.util.find_spec(engine) is None:
                 continue
-            for mode in ("best-result", "full"):
+            for mode in ("quickmerge", "best-result", "full"):
                 for domain in ("prokaryotic", "eukaryotic"):
                     with self.subTest(engine=engine, mode=mode, domain=domain), tempfile.TemporaryDirectory() as temporary:
                         root = Path(temporary)
@@ -139,21 +140,30 @@ class WorkflowModesTest(unittest.TestCase):
                         # Both runners print a JSON output object (StreamFlow can prepend logs).
                         start = result.stdout.index("{")
                         output = json.loads(result.stdout[start:])
-                        self.assertEqual(len(output["best_fasta"]), 2)
                         self.assertEqual([len(x) for x in output["quickmerge_out"]], [6, 6])
-                        self.assertEqual([len(x) for x in output["busco_results"]], [9, 9])
-                        for key in ("medaka_flye_out", "medaka_wtdbg2_out", "medaka_hifiasm_out"):
+                        polished = {"medaka_flye_out", "medaka_wtdbg2_out", "medaka_hifiasm_out"}
+                        for key in polished:
                             self.assertEqual(len(output[key]), 2)
-                        if mode == "best-result":
-                            assembly_outputs = {"best_fasta", "quickmerge_out", "busco_results",
-                                                "medaka_flye_out", "medaka_wtdbg2_out", "medaka_hifiasm_out"}
+                        assembly_outputs = polished | {"quickmerge_out", "busco_results"}
+                        if mode == "quickmerge":
+                            self.assertEqual(output["busco_results"], [[None] * 9, [None] * 9])
+                        else:
+                            self.assertEqual(len(output["best_fasta"]), 2)
+                            self.assertTrue(all(output["best_fasta"]))
+                            self.assertEqual([len(x) for x in output["busco_results"]], [9, 9])
+                            self.assertTrue(all(x for sample in output["busco_results"] for x in sample))
+                            assembly_outputs.add("best_fasta")
+                        if mode != "full":
                             for key in output.keys() - assembly_outputs:
                                 self.assertEqual(output[key], [None, None], key)
                         else:
                             self.assertTrue(all(output["proteins"]))
                             self.assertTrue(all(output["report"]))
-                        for selected in output["best_fasta"]:
-                            self.assertTrue(list((root / "output").rglob(selected["basename"])))
+                        assemblies = [item for key in polished for item in output[key]]
+                        assemblies.extend(item for sample in output["quickmerge_out"] for item in sample)
+                        assemblies.extend(item for item in output["best_fasta"] if item)
+                        for assembly in assemblies:
+                            self.assertTrue(list((root / "output").rglob(assembly["basename"])))
 
     def test_direct_full_run_rejects_missing_reference(self) -> None:
         for engine in ("cwltool", "streamflow"):

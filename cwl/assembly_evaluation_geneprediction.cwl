@@ -13,7 +13,7 @@ inputs:
   stop_after:
     type:
       type: enum
-      symbols: [full, best-result]
+      symbols: [full, best-result, quickmerge]
     default: full
   _references_validated: boolean
   fastq: File
@@ -48,10 +48,12 @@ outputs:
     type: File
     outputSource: assembly/medaka_hifiasm_out
   busco_json:
-    type: File[]
+    type:
+      type: array
+      items: ["null", File]
     outputSource: evaluation/busco_json
   best_fasta:
-    type: File
+    type: File?
     outputSource: best-result/best_fasta
   bakta_dir:
     type:  ["null", "Directory"]
@@ -137,7 +139,9 @@ steps:
   evaluation:
     run: evaluation.cwl
     scatter: [fasta]
+    when: $(inputs._stop_after !== "quickmerge")
     in:
+      _stop_after: stop_after
       fasta:
         linkMerge: merge_flattened
         source: 
@@ -152,7 +156,9 @@ steps:
     out: [busco_json]
   best-result:
     run: evaluation/bestResult.cwl
+    when: $(inputs._stop_after !== "quickmerge")
     in:
+      _stop_after: stop_after
       json: evaluation/busco_json
       genome_size: 
         source: [genome_size, lrge/genome_size]

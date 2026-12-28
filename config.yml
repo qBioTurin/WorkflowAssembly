@@ -1,5 +1,5 @@
 genome_size: 5.7m
-stop_after: full  # Use best-result to finish before annotation; omit db_bakta/prot_seq then.
+stop_after: full  # Use quickmerge to skip evaluation, best-result to skip annotation; omit db_bakta/prot_seq in either mode.
 fastq_directory:
   class: Directory
   path: /storage/gitProjects/Workflows/Assembly/data/klebsiella_pneumoniae
