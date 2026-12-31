@@ -15,6 +15,7 @@ inputs:
       symbols: [full, best-result, quickmerge]
     default: full
   fastq_directory: Directory
+  asm_coverage: int?
   genome_size: string?
   threads: int
   min_coverage:
@@ -172,6 +173,7 @@ steps:
     in:
       stop_after: stop_after
       fastq: zerothstep/reads
+      asm_coverage: asm_coverage
       genome_size: genome_size
       threads: threads
       min_coverage: min_coverage

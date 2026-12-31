@@ -72,7 +72,7 @@ The results include predicted proteins and the domain-specific outputs from
 each subworkflow, in the same order as the input file names. Assembly,
 QuickMerge, BUSCO, antiSMASH, InterPro, enrichment, and post-processing are not
 run. `--seq-technology`, `--lineage`, `--taxon`, `--genome-size`,
-`--min-coverage`, `--kingdom`, and `--stop-after` are not used in this mode.
+`--min-coverage`, `--asm-coverage`, `--kingdom`, and `--stop-after` are not used in this mode.
 Reference transfer and `hpc-shared` work as in the full workflow;
 `--prepare-only` is also available.
 
@@ -219,6 +219,7 @@ bash runStreamflow.sh
 ## Main inputs
 
 - `genome_size`: optional expected genome size
+- `asm_coverage`: optional Flye target coverage for initial disjointig assembly
 - `fastq_directory`: directory containing FASTQ files
 - `seq_technology`: `nanopore`, `pacbio`, or `pacbio-hifi`
 - `threads`: number of threads

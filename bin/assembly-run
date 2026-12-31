@@ -77,6 +77,11 @@ def parser() -> argparse.ArgumentParser:
         help="Run the full workflow (default), stop after assembly selection, or after QuickMerge",
     )
     result.add_argument("--genome-size")
+    result.add_argument(
+        "--asm-coverage",
+        type=int,
+        help="Optional Flye initial-assembly target coverage",
+    )
     result.add_argument("--threads", type=int, default=36)
     result.add_argument(
         "--min-coverage", type=int,
@@ -139,6 +144,8 @@ def validate_args(args: argparse.Namespace) -> None:
         fail("--threads must be greater than zero")
     if args.min_coverage is not None and args.min_coverage <= 0:
         fail("--min-coverage must be greater than zero")
+    if args.asm_coverage is not None and args.asm_coverage <= 0:
+        fail("--asm-coverage must be greater than zero")
     if not args.prepare_only and not (shutil.which("node") or shutil.which("nodejs")):
         fail(
             "Node.js is required by CWL JavaScript expressions; install node or nodejs "
@@ -153,6 +160,7 @@ def validate_args(args: argparse.Namespace) -> None:
             ("--lineage", args.lineage),
             ("--taxon", args.taxon),
             ("--genome-size", args.genome_size),
+            ("--asm-coverage", args.asm_coverage),
             ("--min-coverage", args.min_coverage),
             ("--kingdom", args.kingdom),
         ):
@@ -365,6 +373,8 @@ def prepare_workspace(args: argparse.Namespace, repo: Path) -> Path:
         })
         if args.genome_size:
             config["genome_size"] = args.genome_size
+        if args.asm_coverage:
+            config["asm_coverage"] = args.asm_coverage
 
     if (args.assemblies_directory or args.stop_after == "full") and args.domain == "prokaryotic":
         config["db_bakta"] = (

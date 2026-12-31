@@ -11,6 +11,7 @@ requirements:
 
 inputs:
   fastq: File
+  asm_coverage: int?
   genome_size: string
   threads: int
   min_coverage: int
@@ -40,6 +41,7 @@ steps:
     run: assembly/flyeWorkflow.cwl
     in:
       fastq: fastq
+      asm_coverage: asm_coverage
       genome_size: genome_size
       seq_technology: seq_technology
       threads: threads

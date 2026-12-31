@@ -17,6 +17,7 @@ inputs:
     default: full
   _references_validated: boolean
   fastq: File
+  asm_coverage: int?
   genome_size: string?
   threads: int
   min_coverage: int
@@ -129,6 +130,7 @@ steps:
     run: assembly.cwl
     in:
       fastq: fastq
+      asm_coverage: asm_coverage
       genome_size: 
         source: [genome_size, lrge/genome_size]
         pickValue: first_non_null

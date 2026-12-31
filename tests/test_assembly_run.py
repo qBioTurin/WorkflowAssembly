@@ -113,10 +113,30 @@ class AssemblyRunTest(unittest.TestCase):
                 result = self.run_launcher(*arguments, "--stop-after", "quickmerge")
                 self.assertEqual(result.returncode, 2)
                 self.assertIn("--stop-after is not used", result.stderr)
-                for unused in (("--kingdom", "Bacteria"), ("--min-coverage", "8")):
+                for unused in (
+                    ("--kingdom", "Bacteria"),
+                    ("--min-coverage", "8"),
+                    ("--asm-coverage", "40"),
+                ):
                     result = self.run_launcher(*arguments, *unused)
                     self.assertEqual(result.returncode, 2)
                     self.assertIn(f"{unused[0]} is not used", result.stderr)
+
+    def test_assembly_accepts_optional_asm_coverage(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            result = self.run_launcher(
+                *self.base_arguments(root, "prokaryotic"),
+                "--asm-coverage",
+                "40",
+                "--bakta-db",
+                "/reference",
+                "--reference-mode",
+                "hpc-shared",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            config = json.loads((root / "workspace" / "config.yml").read_text())
+            self.assertEqual(config["asm_coverage"], 40)
 
     def test_prokaryotic_transfer_contains_only_bakta(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

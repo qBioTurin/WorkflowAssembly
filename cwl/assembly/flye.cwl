@@ -21,6 +21,12 @@ inputs:
     type: File
     inputBinding:
       position: 30
+  asm_coverage:
+    doc: "Target coverage for the initial disjointig assembly"
+    type: int?
+    inputBinding:
+      position: 6
+      prefix: --asm-coverage
   genome_size:
     doc: ""
     type: string

@@ -10,6 +10,7 @@ requirements:
 
 inputs:
   fastq: File
+  asm_coverage: int?
   genome_size: string
   threads: int
   seq_technology: 
@@ -30,6 +31,7 @@ steps:
     run: flye.cwl
     in:
       fastq: fastq
+      asm_coverage: asm_coverage
       genome_size: genome_size
       threads: threads
       seq_technology: seq_technology
