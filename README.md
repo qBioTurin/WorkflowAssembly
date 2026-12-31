@@ -37,6 +37,45 @@ reference used by the selected domain in a full run (the default):
 | `prokaryotic` | Bakta database | protein FASTA |
 | `eukaryotic` | one protein FASTA | Bakta database |
 
+### Gene prediction from existing assemblies
+
+Use `--assemblies-directory` instead of `--fastq-directory` to run gene
+prediction on existing assemblies. The launcher selects regular `.fa`,
+`.fasta`, and `.fna` files directly inside the directory, case-insensitively;
+it does not scan subdirectories or accept compressed FASTA files. Files are
+processed in name order. Each assembly must have a distinct name before its
+first dot, because the underlying tools use that prefix for their outputs.
+
+For prokaryotes, this runs Bakta and AMRFinder:
+
+```bash
+bin/assembly-run \
+  --assemblies-directory /data/assemblies/bacteria \
+  --domain prokaryotic \
+  --bakta-db /data/references/bakta \
+  --streamflow-config /etc/workflow-assembly/streamflow.yml \
+  --output ./results/bacteria-prediction
+```
+
+For eukaryotes, it runs transposon analysis and masking followed by BRAKER:
+
+```bash
+bin/assembly-run \
+  --assemblies-directory /data/assemblies/fungi \
+  --domain eukaryotic \
+  --protein-fasta /data/references/proteins.fasta \
+  --streamflow-config /etc/workflow-assembly/streamflow.yml \
+  --output ./results/fungi-prediction
+```
+
+The results include predicted proteins and the domain-specific outputs from
+each subworkflow, in the same order as the input file names. Assembly,
+QuickMerge, BUSCO, antiSMASH, InterPro, enrichment, and post-processing are not
+run. `--seq-technology`, `--lineage`, `--taxon`, `--genome-size`,
+`--min-coverage`, `--kingdom`, and `--stop-after` are not used in this mode.
+Reference transfer and `hpc-shared` work as in the full workflow;
+`--prepare-only` is also available.
+
 ### Stop after QuickMerge, without evaluation
 
 Use `--stop-after quickmerge` to run assembly, polishing, and QuickMerge, then

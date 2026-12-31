@@ -5,6 +5,7 @@ databases are needed; tools beyond each stop point fail if executed.
 """
 
 import importlib.util
+import itertools
 import json
 import shutil
 import subprocess
@@ -178,6 +179,121 @@ class WorkflowModesTest(unittest.TestCase):
                 result = self.run_graph(root, engine)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("requires db_bakta", result.stdout + result.stderr)
+
+    def test_prediction_only_scatter(self) -> None:
+        for engine in ("cwltool", "streamflow"):
+            if importlib.util.find_spec(engine) is None:
+                continue
+            for domain, reference_mode in itertools.product(
+                ("prokaryotic", "eukaryotic"), ("transfer", "hpc-shared")
+            ):
+                with self.subTest(engine=engine, domain=domain, reference_mode=reference_mode), tempfile.TemporaryDirectory() as temporary:
+                    root = Path(temporary)
+                    yaml = YAML(typ="safe")
+                    assemblies = []
+                    for sample in ("sample_a", "sample_b"):
+                        fasta = root / f"{sample}.fasta"
+                        fasta.write_text(">contig\nACGT\n")
+                        assemblies.append({"class": "File", "path": str(fasta)})
+                    if reference_mode == "hpc-shared":
+                        workspace = root / "workspace"
+                        option = "--bakta-db" if domain == "prokaryotic" else "--protein-fasta"
+                        prepared = subprocess.run(
+                            [sys.executable, str(REPO / "bin" / "assembly-run"),
+                             "--domain", domain, "--assemblies-directory", str(root),
+                             "--reference-mode", reference_mode, option, "/remote/reference",
+                             "--workspace", str(workspace), "--output", str(root / "output"),
+                             "--prepare-only"],
+                            text=True, capture_output=True, check=False,
+                        )
+                        self.assertEqual(prepared.returncode, 0, prepared.stderr)
+                        if importlib.util.find_spec("cwltool") is not None:
+                            validation = subprocess.run(
+                                [str(Path(sys.executable).parent / "cwltool"), "--validate",
+                                 str(workspace / "prediction-workflow.cwl")],
+                                text=True, capture_output=True, check=False,
+                            )
+                            self.assertEqual(validation.returncode, 0, validation.stderr)
+                        source = workspace
+                    else:
+                        source = REPO
+                    shutil.copytree(source / "cwl", root / "cwl")
+                    shutil.copy2(source / "prediction-workflow.cwl", root / "workflow.cwl")
+                    settings = {
+                        "assemblies": assemblies, "domain": domain, "threads": 1,
+                    }
+                    key = "db_bakta" if domain == "prokaryotic" else "prot_seq"
+                    settings[key] = (
+                        "/remote/reference" if reference_mode == "hpc-shared"
+                        else {"class": "Directory", "path": str(root)} if domain == "prokaryotic"
+                        else assemblies[0]
+                    )
+                    (root / "settings.json").write_text(json.dumps(settings))
+                    subworkflow = root / "cwl" / "prediction-only.cwl"
+                    graph = yaml.load(subworkflow.read_text())
+                    branches = graph["steps"]["geneprediction"]["run"]["steps"]
+                    for step in branches.values():
+                        tool = yaml.load((subworkflow.parent / step["run"]).read_text())
+                        values = {}
+                        for name, output in tool["outputs"].items():
+                            if output["type"] == "Directory":
+                                values[name] = (
+                                    '{class: "Directory", basename: inputs.fasta.basename + "_'
+                                    + name + '", listing: []}'
+                                )
+                            elif name == "RM_consensi":
+                                values[name] = (
+                                    '{class: "File", basename: "consensi.fa", '
+                                    'contents: ">" + inputs.fasta.basename + "\\nACGT\\n"}'
+                                )
+                            else:
+                                values[name] = (
+                                    '{class: "File", basename: inputs.fasta.basename + "_'
+                                    + name + '", contents: ">test\\nACGT\\n"}'
+                                )
+                        entries = ",".join(json.dumps(key) + ":" + value for key, value in values.items())
+                        step["run"] = {
+                            "class": "ExpressionTool",
+                            "requirements": {"InlineJavascriptRequirement": {}},
+                            "inputs": tool["inputs"],
+                            "outputs": {key: value["type"] for key, value in tool["outputs"].items()},
+                            "expression": "${ return {" + entries + "}; }",
+                        }
+                    with subworkflow.open("w") as target:
+                        yaml.dump(graph, target)
+                    streamflow = {
+                        "version": "v1.0",
+                        "database": {"type": "sqlite", "config": {"connection": str(root / "runs.db")}},
+                        "workflows": {"test": {"type": "cwl", "config": {
+                            "file": "workflow.cwl", "settings": "settings.json",
+                            "docker": [{"step": "/", "deployment": {"type": "none", "config": {}}}],
+                        }}},
+                    }
+                    if engine == "streamflow":
+                        bindings = yaml.load((source / "streamflow.yml").read_text())["workflows"]["workflow"]["bindings"]
+                        for binding in bindings:
+                            binding["target"] = {"deployment": "local-test"}
+                        streamflow["workflows"]["test"]["bindings"] = bindings
+                        streamflow["deployments"] = {"local-test": {"type": "local", "config": {}}}
+                    (root / "streamflow.json").write_text(json.dumps(streamflow))
+                    result = self.run_graph(root, engine)
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    output = json.loads(result.stdout[result.stdout.index("{"):])
+                    self.assertEqual(
+                        [item["basename"].split(".")[0] for item in output["proteins"]],
+                        ["sample_a", "sample_b"],
+                    )
+                    active = "bakta_dir" if domain == "prokaryotic" else "braker_gtf"
+                    inactive = "braker_gtf" if domain == "prokaryotic" else "bakta_dir"
+                    self.assertTrue(all(output[active]))
+                    self.assertEqual(output[inactive], [None, None])
+                    for item in output["proteins"]:
+                        self.assertTrue(list((root / "output").rglob(item["basename"])))
+                    if domain == "eukaryotic":
+                        consensus = output["RM_consensi"]
+                        self.assertEqual(len({item["location"] for item in consensus}), 2)
+                        for item, sample in zip(consensus, ("sample_a", "sample_b")):
+                            self.assertIn(sample, Path(item["location"].removeprefix("file://")).read_text())
 
 
 if __name__ == "__main__":

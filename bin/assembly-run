@@ -22,6 +22,14 @@ REFERENCE_PATCHES = {
         ("  prot_seq: File?", "  prot_seq: string?"),
         ("  db_bakta: Directory?", "  db_bakta: string?"),
     ),
+    "prediction-workflow.cwl": (
+        ("  prot_seq: File?", "  prot_seq: string?"),
+        ("  db_bakta: Directory?", "  db_bakta: string?"),
+    ),
+    "cwl/prediction-only.cwl": (
+        ("  prot_seq: File?", "  prot_seq: string?", 2),
+        ("  db_bakta: Directory?", "  db_bakta: string?", 2),
+    ),
     "cwl/assembly_evaluation_geneprediction.cwl": (
         ("  prot_seq: File?", "  prot_seq: string?"),
         ("  db_bakta: Directory?", "  db_bakta: string?"),
@@ -50,28 +58,34 @@ def parser() -> argparse.ArgumentParser:
         description="Run WorkflowAssembly independently from WorkflowService."
     )
     result.add_argument("--domain", required=True, choices=("prokaryotic", "eukaryotic"))
-    result.add_argument("--fastq-directory", required=True, type=Path)
-    result.add_argument(
-        "--seq-technology", required=True, choices=("nanopore", "pacbio", "pacbio-hifi")
+    inputs = result.add_mutually_exclusive_group(required=True)
+    inputs.add_argument("--fastq-directory", type=Path)
+    inputs.add_argument(
+        "--assemblies-directory", type=Path,
+        help="Run only gene prediction on FASTA assemblies in this directory",
     )
-    result.add_argument("--lineage", required=True)
-    result.add_argument("--taxon", required=True, type=int)
+    result.add_argument(
+        "--seq-technology", choices=("nanopore", "pacbio", "pacbio-hifi"),
+        help="Sequencing technology; required with --fastq-directory",
+    )
+    result.add_argument("--lineage", help="BUSCO lineage; required with --fastq-directory")
+    result.add_argument("--taxon", type=int, help="Taxonomy ID; required with --fastq-directory")
     result.add_argument(
         "--stop-after",
         choices=("full", "best-result", "quickmerge"),
-        default="full",
-        help="Run the full workflow, stop after assembly selection, or after QuickMerge (no evaluation)",
+        default=None,
+        help="Run the full workflow (default), stop after assembly selection, or after QuickMerge",
     )
     result.add_argument("--genome-size")
     result.add_argument("--threads", type=int, default=36)
     result.add_argument(
-        "--min-coverage", type=int, default=8,
-        help="Legacy compatibility option; unused by the current assemblers",
+        "--min-coverage", type=int,
+        help="Legacy compatibility option (default: 8); unused by the current assemblers",
     )
-    result.add_argument("--kingdom", default="Bacteria")
-    result.add_argument("--bakta-db", help="Bakta DB path; required for full prokaryotic runs")
+    result.add_argument("--kingdom")
+    result.add_argument("--bakta-db", help="Bakta DB path; required for prokaryotic prediction")
     result.add_argument(
-        "--protein-fasta", help="Protein FASTA path; required for full eukaryotic runs"
+        "--protein-fasta", help="Protein FASTA path; required for eukaryotic prediction"
     )
     result.add_argument(
         "--reference-mode",
@@ -123,7 +137,7 @@ def local_file(value: Path, label: str) -> Path:
 def validate_args(args: argparse.Namespace) -> None:
     if args.threads <= 0:
         fail("--threads must be greater than zero")
-    if args.min_coverage <= 0:
+    if args.min_coverage is not None and args.min_coverage <= 0:
         fail("--min-coverage must be greater than zero")
     if not args.prepare_only and not (shutil.which("node") or shutil.which("nodejs")):
         fail(
@@ -131,9 +145,50 @@ def validate_args(args: argparse.Namespace) -> None:
             "before starting StreamFlow"
         )
 
-    args.fastq_directory = local_directory(args.fastq_directory, "FASTQ directory")
+    if args.assemblies_directory:
+        if args.stop_after is not None:
+            fail("--stop-after is not used with --assemblies-directory")
+        for option, value in (
+            ("--seq-technology", args.seq_technology),
+            ("--lineage", args.lineage),
+            ("--taxon", args.taxon),
+            ("--genome-size", args.genome_size),
+            ("--min-coverage", args.min_coverage),
+            ("--kingdom", args.kingdom),
+        ):
+            if value is not None:
+                fail(f"{option} is not used with --assemblies-directory")
+        args.assemblies_directory = local_directory(args.assemblies_directory, "Assemblies directory")
+        args.assemblies = sorted(
+            (path for path in args.assemblies_directory.iterdir()
+             if path.is_file() and path.suffix.lower() in (".fa", ".fasta", ".fna")),
+            key=lambda path: path.name,
+        )
+        if not args.assemblies:
+            fail("Assemblies directory contains no .fa, .fasta, or .fna files")
+        sample_names: set[str] = set()
+        for assembly in args.assemblies:
+            name = assembly.name.split(".", 1)[0].casefold()
+            if name in sample_names:
+                fail(
+                    f"Assemblies have conflicting names before the first dot: {assembly.name}; "
+                    "rename them to avoid output collisions"
+                )
+            sample_names.add(name)
+    else:
+        for option, value in (
+            ("--seq-technology", args.seq_technology),
+            ("--lineage", args.lineage),
+            ("--taxon", args.taxon),
+        ):
+            if value is None:
+                fail(f"{option} is required with --fastq-directory")
+        args.fastq_directory = local_directory(args.fastq_directory, "FASTQ directory")
+        args.stop_after = args.stop_after or "full"
+        args.min_coverage = args.min_coverage if args.min_coverage is not None else 8
+        args.kingdom = args.kingdom if args.kingdom is not None else "Bacteria"
 
-    if args.stop_after in ("best-result", "quickmerge"):
+    if not args.assemblies_directory and args.stop_after in ("best-result", "quickmerge"):
         if args.bakta_db or args.protein_fasta:
             fail(f"--bakta-db and --protein-fasta are not used with --stop-after {args.stop_after}")
         return
@@ -218,7 +273,7 @@ def configure_sbatch(workspace: Path, args: argparse.Namespace) -> None:
         target.write_text(content)
 
 
-def render_streamflow_config(streamflow_config: Path, content: str) -> str:
+def render_streamflow_config(streamflow_config: Path, content: str, workflow_file: str) -> str:
     lines = content.splitlines()
     in_cwl_config = False
     workflow_file_rendered = False
@@ -231,7 +286,7 @@ def render_streamflow_config(streamflow_config: Path, content: str) -> str:
             continue
         if in_cwl_config and stripped.startswith("file:") and not workflow_file_rendered:
             indentation = line[: len(line) - len(line.lstrip())]
-            lines[index] = f"{indentation}file: workflow.cwl"
+            lines[index] = f"{indentation}file: {workflow_file}"
             workflow_file_rendered = True
             continue
         if in_cwl_config and stripped.startswith("settings:") and not settings_rendered:
@@ -279,39 +334,45 @@ def prepare_workspace(args: argparse.Namespace, repo: Path) -> Path:
     workspace.mkdir(parents=True)
     (workspace / "database").mkdir()
     shutil.copy2(repo / "workflow.cwl", workspace / "workflow.cwl")
+    shutil.copy2(repo / "prediction-workflow.cwl", workspace / "prediction-workflow.cwl")
     shutil.copytree(repo / "cwl", workspace / "cwl")
     shutil.copytree(repo / "sbatch", workspace / "sbatch")
     configure_sbatch(workspace, args)
 
     rendered_streamflow = render_streamflow_config(
-        streamflow_config, streamflow_config.read_text()
+        streamflow_config, streamflow_config.read_text(),
+        "prediction-workflow.cwl" if args.assemblies_directory else "workflow.cwl",
     )
     (workspace / "streamflow.yml").write_text(rendered_streamflow)
 
     if args.reference_mode == "hpc-shared":
         apply_hpc_shared_patches(workspace)
 
-    config: dict[str, object] = {
-        "fastq_directory": {"class": "Directory", "path": str(args.fastq_directory)},
-        "threads": args.threads,
-        "seq_technology": args.seq_technology,
-        "min_coverage": args.min_coverage,
-        "lineage": args.lineage,
-        "kingdom": args.kingdom,
-        "domain": args.domain,
-        "taxon": args.taxon,
-        "stop_after": args.stop_after,
-    }
-    if args.genome_size:
-        config["genome_size"] = args.genome_size
+    config: dict[str, object] = {"threads": args.threads, "domain": args.domain}
+    if args.assemblies_directory:
+        config["assemblies"] = [
+            {"class": "File", "path": str(assembly)} for assembly in args.assemblies
+        ]
+    else:
+        config.update({
+            "fastq_directory": {"class": "Directory", "path": str(args.fastq_directory)},
+            "seq_technology": args.seq_technology,
+            "min_coverage": args.min_coverage,
+            "lineage": args.lineage,
+            "kingdom": args.kingdom,
+            "taxon": args.taxon,
+            "stop_after": args.stop_after,
+        })
+        if args.genome_size:
+            config["genome_size"] = args.genome_size
 
-    if args.stop_after == "full" and args.domain == "prokaryotic":
+    if (args.assemblies_directory or args.stop_after == "full") and args.domain == "prokaryotic":
         config["db_bakta"] = (
             args.bakta_db
             if args.reference_mode == "hpc-shared"
             else {"class": "Directory", "path": args.bakta_db}
         )
-    elif args.stop_after == "full":
+    elif args.assemblies_directory or args.stop_after == "full":
         config["prot_seq"] = (
             args.protein_fasta
             if args.reference_mode == "hpc-shared"
@@ -324,6 +385,7 @@ def prepare_workspace(args: argparse.Namespace, repo: Path) -> Path:
         json.dumps(
             {
                 "domain": args.domain,
+                "inputMode": "assemblies" if args.assemblies_directory else "reads",
                 "stopAfter": args.stop_after,
                 "referenceMode": args.reference_mode,
                 "adwLaunch": args.adw_launch,
