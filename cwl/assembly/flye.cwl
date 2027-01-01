@@ -41,7 +41,7 @@ inputs:
         - pacbio
         - pacbio-hifi
     inputBinding:
-      position: 5
+      position: 29
       valueFrom: |
         ${ 
           var mapping = {
